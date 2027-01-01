@@ -1,180 +1,166 @@
 # SpeedFast
 
-Sistema de gestión de pedidos desarrollado en Java para la empresa de reparto **SpeedFast**.
+Aplicación de escritorio para gestionar pedidos, repartidores y entregas de una
+empresa de logística ficticia. Proyecto iniciado durante la carrera de Analista
+Programador de Duoc UC y evolucionado como portafolio de desarrollo de software.
 
-El proyecto representa distintos tipos de pedidos y utiliza conceptos fundamentales de **Programación Orientada a Objetos**, especialmente clases abstractas, herencia, polimorfismo, sobrecarga, sobreescritura e interfaces.
+**Stack:** Java 21 · Swing · MySQL 8.0+ · JDBC · Maven · JUnit 5
 
-En esta versión se incorpora la conexión con una base de datos **MySQL mediante JDBC**, permitiendo almacenar y recuperar información de pedidos, repartidores y entregas de forma persistente.
+## Funcionalidades
 
-Además, se implementa un sistema **CRUD completo (Crear, Leer, Actualizar y Eliminar)** utilizando clases DAO, `PreparedStatement` y `ResultSet`, integrando estas operaciones directamente con una interfaz gráfica desarrollada mediante **Java Swing**.
+- Registro, consulta, actualización y eliminación de pedidos, repartidores y
+  entregas mediante formularios Swing.
+- Persistencia relacional con consultas parametrizadas
+  (`PreparedStatement`) y clases DAO.
+- Modelado de pedidos de comida, encomienda y express mediante herencia e
+  interfaces. Cada tipo implementa su propio cálculo estimado de entrega.
+- Simulación concurrente de reparto con `Runnable`, `ExecutorService`
+  y una cola de pedidos sincronizada en memoria.
+- Configuración externa de la conexión a MySQL, sin credenciales incrustadas.
 
-## Descripción
-
-SpeedFast gestiona tres tipos de pedidos:
-
-* **Pedido de Comida:** calcula su tiempo de entrega considerando una base de 15 minutos más 2 minutos por cada kilómetro.
-* **Pedido de Encomienda:** calcula su tiempo de entrega considerando una base de 20 minutos más 1,5 minutos por cada kilómetro.
-* **Pedido Express:** tiene un tiempo base de 10 minutos y agrega 5 minutos adicionales cuando la distancia supera los 5 km.
-
-El sistema utiliza una jerarquía de clases basada en una clase abstracta `Pedido`, permitiendo reutilizar atributos y métodos comunes y definir un cálculo de tiempo específico para cada tipo de pedido.
-
-También se incorporan interfaces para separar responsabilidades relacionadas con el despacho, la cancelación y el seguimiento de los pedidos.
-
-El control de estados se realiza mediante el enumerador `EstadoPedido`, que permite representar los estados:
+## Arquitectura
 
 ```text
-PENDIENTE
-EN_REPARTO
-ENTREGADO
+src/
+├── main/java/
+│   ├── main/         # Punto de entrada
+│   ├── controller/   # Coordinación del flujo de pedidos
+│   ├── dao/          # Acceso a datos JDBC y conexión
+│   ├── model/        # Entidades, estados, cola y repartidores
+│   ├── interfaces/   # Contratos de comportamiento
+│   └── view/         # Interfaz gráfica Swing
+└── test/java/        # Pruebas unitarias independientes de MySQL
+
+database/
+├── schema.sql       # Esquema de desarrollo
+└── demo.sql         # Datos ficticios opcionales
+pom.xml              # Dependencias y compilación reproducible
 ```
 
-La clase `ZonaDeCarga` funciona como un recurso compartido entre los repartidores. Sus métodos utilizan `synchronized` para controlar el acceso concurrente a los pedidos y evitar que dos repartidores retiren simultáneamente el mismo pedido.
+Relaciones de datos:
 
-La clase `Repartidor` implementa `Runnable`, permitiendo ejecutar las entregas de distintos repartidores de manera concurrente.
+- Un repartidor puede estar asociado a varias entregas.
+- Cada entrega referencia un pedido y un repartidor mediante claves foráneas.
+- Los pedidos mantienen un tipo y un estado: pendiente, en reparto o entregado.
 
-## Persistencia con MySQL
+## Ejecutar localmente
 
-En esta versión, la información del sistema se almacena en una base de datos **MySQL** llamada:
+### Requisitos
 
-```text
-speedfast_db
+- JDK 21 (o una versión posterior compatible).
+- Maven 3.9+.
+- MySQL Server 8.0 o posterior. Swing requiere un entorno gráfico para ejecutar
+  la aplicación.
+
+### 1. Preparar la base de datos
+
+Clona el repositorio y abre una terminal desde su raíz:
+
+```sh
+git clone https://github.com/BenjaminL1-prog/SpeedFast_TrabajoSemana8.git
+cd SpeedFast_TrabajoSemana8
 ```
 
-La aplicación utiliza **JDBC (Java Database Connectivity)** para establecer la conexión entre Java y MySQL.
+En una instalación de desarrollo, ejecuta `database/schema.sql` con una cuenta
+administrativa de MySQL. Puedes abrir el archivo en MySQL Workbench o utilizar
+el cliente de línea de comandos desde la raíz del proyecto:
 
-La conexión se centraliza mediante la clase:
-
-```text
-ConexionDB
+```sh
+mysql -u root -p
 ```
 
-Esta clase permite reutilizar la conexión a la base de datos desde las distintas clases DAO.
+Dentro de la consola de MySQL:
 
-La base de datos contiene las siguientes tablas principales:
-
-```text
-repartidor
-pedido
-entrega
+```sql
+SOURCE database/schema.sql;
+-- Opcional: datos de prueba, únicamente en una base de desarrollo.
+SOURCE database/demo.sql;
 ```
 
-Estas tablas permiten almacenar la información de los repartidores, pedidos y entregas realizadas.
+El esquema es no destructivo: no contiene `DROP` ni elimina datos. Si ya
+existe una base con ese nombre, revisa su estructura y respáldala antes de
+usar los scripts; no son migraciones de una instalación anterior.
 
-## Patrón DAO
+### 2. Crear un usuario de aplicación
 
-Para separar la lógica de acceso a datos de la lógica de negocio, el proyecto utiliza clases **DAO (Data Access Object)**.
+Utilizando tu cuenta administrativa de MySQL, crea una cuenta dedicada
+(para MySQL 8.0.18+):
 
-Las principales clases DAO son:
-
-* `RepartidorDAO`
-* `PedidoDAO`
-* `EntregaDAO`
-
-Cada DAO se encarga de realizar las operaciones correspondientes sobre su entidad.
-
-Las operaciones implementadas incluyen:
-
-* **Create:** registrar nuevos datos.
-* **Read:** consultar y listar datos almacenados.
-* **Update:** modificar registros existentes.
-* **Delete:** eliminar registros.
-
-Las consultas utilizan `PreparedStatement` para enviar los parámetros a MySQL y `ResultSet` para recuperar los resultados de las consultas.
-
-Además, se utilizan bloques `try-with-resources` para cerrar automáticamente las conexiones, sentencias y resultados utilizados durante las operaciones con la base de datos.
-
-## CRUD de repartidores
-
-El sistema permite gestionar los repartidores registrados en MySQL.
-
-Desde la interfaz gráfica es posible:
-
-* Registrar un nuevo repartidor.
-* Listar los repartidores registrados.
-* Editar el nombre de un repartidor.
-* Eliminar un repartidor.
-* Limpiar los campos del formulario.
-
-La información se muestra mediante un `JTable` con las columnas:
-
-```text
-ID
-Nombre
+```sql
+CREATE USER 'speedfast_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON speedfast_db.* TO 'speedfast_app'@'localhost';
 ```
 
-La gestión de repartidores se realiza mediante la clase:
+Guarda la contraseña generada de manera privada. No subas la salida ni la clave
+al repositorio. Si ya tienes una cuenta dedicada, reutilízala en lugar de crear
+una duplicada. La aplicación no necesita permisos de administración.
 
-```text
-VentanaGestionRepartidores
+### 3. Configurar la conexión
+
+| Variable | Descripción |
+| --- | --- |
+| `SPEEDFAST_DB_URL` | URL JDBC; por defecto `jdbc:mysql://localhost:3306/speedfast_db` |
+| `SPEEDFAST_DB_USER` | Usuario dedicado a la aplicación (obligatorio) |
+| `SPEEDFAST_DB_PASSWORD` | Contraseña de ese usuario (obligatoria) |
+
+En PowerShell (Windows), introduce la contraseña de manera interactiva:
+
+```powershell
+$env:SPEEDFAST_DB_USER = "speedfast_app"
+$env:SPEEDFAST_DB_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "Contraseña MySQL" -AsSecureString)).Password
+$env:SPEEDFAST_DB_URL = "jdbc:mysql://localhost:3306/speedfast_db"
 ```
 
-y utiliza `RepartidorDAO` para realizar las operaciones sobre MySQL.
+En Bash:
 
-## CRUD de pedidos
-
-El sistema permite gestionar los pedidos almacenados en la base de datos.
-
-Cada pedido contiene información relacionada con:
-
-* ID.
-* Dirección de entrega.
-* Tipo de pedido.
-* Estado actual.
-
-Los tipos disponibles son:
-
-```text
-COMIDA
-ENCOMIENDA
-EXPRESS
+```bash
+export SPEEDFAST_DB_USER=speedfast_app
+read -rs -p "Contraseña MySQL: " SPEEDFAST_DB_PASSWORD; echo
+export SPEEDFAST_DB_PASSWORD
+export SPEEDFAST_DB_URL=jdbc:mysql://localhost:3306/speedfast_db
 ```
 
-Los estados disponibles son:
+Si utilizas IntelliJ IDEA, importa el `pom.xml` y configura las variables de
+entorno en la configuración de ejecución de `main.Main`, sin compartir esa
+configuración. El archivo `.env.example` es solo una referencia; Java no lo
+carga automáticamente.
 
-```text
-PENDIENTE
-EN_REPARTO
-ENTREGADO
+### 4. Compilar, probar y abrir la aplicación
+
+```sh
+mvn clean verify
+mvn exec:java
 ```
 
-Desde la interfaz gráfica es posible:
+La aplicación verifica la conexión antes de mostrar el menú principal. Para una
+demostración, carga los datos ficticios y utiliza las ventanas de gestión para
+registrar, consultar y simular repartos.
 
-* Registrar pedidos.
-* Listar pedidos.
-* Editar pedidos.
-* Eliminar pedidos.
-* Modificar el tipo de pedido.
-* Modificar el estado del pedido.
+## Pruebas
 
-La información se muestra mediante un `JTable`.
-
-La gestión se realiza mediante:
-
-```text
-VentanaGestionPedidos
+```sh
+mvn test
 ```
 
-utilizando `PedidoDAO` para comunicarse con MySQL.
+Las pruebas de JUnit no requieren una base de datos ni una interfaz gráfica:
+cubren el cálculo polimórfico de tiempos, estados iniciales, retiro concurrente
+de pedidos y validación de configuración de conexión. Son pruebas unitarias,
+no pruebas de integración con MySQL.
 
-## CRUD de entregas
+## Límites y próximos pasos
 
-El sistema también permite gestionar las entregas asociadas a los pedidos y repartidores.
+- La simulación de entregas usa un retardo de demostración; todavía no emplea
+  el cálculo de tiempos en tiempo real.
+- La distancia solo pertenece al modelo en esta versión: falta persistirla y
+  capturarla en los formularios.
+- La sincronización de la cola se limita a una instancia de la aplicación.
+  Pendiente un flujo transaccional para una entrega y su cambio de estado,
+  y la sincronización de cambios desde los formularios.
+- Pendientes pruebas de integración con una instancia MySQL y validaciones
+  adicionales de reglas de negocio.
 
-Cada entrega almacena:
+## Autor
 
-* ID de la entrega.
-* ID del pedido.
-* ID del repartidor.
-* Fecha.
-* Hora.
-
-Desde la interfaz gráfica es posible:
-
-* Registrar una entrega.
-* Listar entregas.
-* Editar una entrega.
-* Eliminar una entrega.
-
-La ventana de gestión permite seleccio
-
-
+Benjamín Lizama — estudiante de Analista Programador, Duoc UC (Chile).
+[GitHub](https://github.com/BenjaminL1-prog)

@@ -28,3 +28,13 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+# Maven and IDE-local configuration
+/target/
+.idea/
+*.iml
+*.class
+# Local credentials (the example file is safe to commit)
+.env
+.env.*
+!.env.example
+*.local.properties
