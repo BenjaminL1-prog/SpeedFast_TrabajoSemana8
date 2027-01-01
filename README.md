@@ -145,8 +145,21 @@ mvn test
 
 Las pruebas de JUnit no requieren una base de datos ni una interfaz gráfica:
 cubren el cálculo polimórfico de tiempos, estados iniciales, retiro concurrente
-de pedidos y validación de configuración de conexión. Son pruebas unitarias,
-no pruebas de integración con MySQL.
+de pedidos y validación de configuración de conexión.
+
+La prueba de integración `PersistenciaIT` verifica el ciclo CRUD de las
+tres entidades mediante JDBC y el esquema MySQL publicado. GitHub Actions la
+ejecuta con una base aislada y credenciales aleatorias de un solo uso.
+Para ejecutarla localmente, configura una instancia de **pruebas aislada** y
+sus variables de entorno, y ejecuta:
+
+```powershell
+$env:SPEEDFAST_INTEGRATION_TEST = "true"
+mvn -Pintegration verify
+```
+
+No la ejecutes contra datos reales. La prueba crea registros identificados y
+elimina exclusivamente los registros que crea.
 
 ## Límites y próximos pasos
 
@@ -157,8 +170,8 @@ no pruebas de integración con MySQL.
 - La sincronización de la cola se limita a una instancia de la aplicación.
   Pendiente un flujo transaccional para una entrega y su cambio de estado,
   y la sincronización de cambios desde los formularios.
-- Pendientes pruebas de integración con una instancia MySQL y validaciones
-  adicionales de reglas de negocio.
+- Pendiente validar el flujo de interfaz gráfica y ampliar las pruebas de
+  reglas de negocio y transacciones.
 
 ## Autor
 
