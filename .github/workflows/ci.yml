@@ -44,9 +44,7 @@ jobs:
           docker run -d --name speedfast-ci-mysql \
             -p 127.0.0.1:3307:3306 \
             -e MYSQL_ROOT_PASSWORD="$root_password" \
-            -e MYSQL_DATABASE=speedfast_db \
-            -e MYSQL_USER=speedfast_ci \
-            -e MYSQL_PASSWORD="$app_password" mysql:8.4
+            -e MYSQL_DATABASE=speedfast_db mysql:8.4
           trap 'docker rm -f speedfast-ci-mysql >/dev/null 2>&1 || true' EXIT
           ready=false
           for i in $(seq 1 60); do
@@ -64,8 +62,8 @@ jobs:
           docker exec -i -e MYSQL_PWD="$root_password" speedfast-ci-mysql \
             mysql -uroot < database/schema.sql
           docker exec -i -e MYSQL_PWD="$root_password" speedfast-ci-mysql \
-            mysql -uroot <<'SQL'
-          REVOKE ALL PRIVILEGES ON speedfast_db.* FROM 'speedfast_ci'@'%';
+            mysql -uroot <<SQL
+          CREATE USER 'speedfast_ci'@'%' IDENTIFIED BY '$app_password';
           GRANT SELECT, INSERT, UPDATE, DELETE ON speedfast_db.* TO 'speedfast_ci'@'%';
           SQL
           export SPEEDFAST_DB_URL="jdbc:mysql://127.0.0.1:3307/speedfast_db?sslMode=REQUIRED"
