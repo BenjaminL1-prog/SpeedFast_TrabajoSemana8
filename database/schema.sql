@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS pedido (
     id INT PRIMARY KEY AUTO_INCREMENT,
     direccion VARCHAR(255) NOT NULL,
     tipo ENUM('COMIDA', 'ENCOMIENDA', 'EXPRESS') NOT NULL,
+    distancia_km DECIMAL(9,2) NOT NULL DEFAULT 0 CHECK (distancia_km >= 0),
     estado ENUM('PENDIENTE', 'EN_REPARTO', 'ENTREGADO') NOT NULL DEFAULT 'PENDIENTE',
     INDEX idx_pedido_estado (estado)
 ) ENGINE = InnoDB;
@@ -28,5 +29,6 @@ CREATE TABLE IF NOT EXISTS entrega (
         REFERENCES pedido(id) ON DELETE RESTRICT,
     CONSTRAINT fk_entrega_repartidor FOREIGN KEY (id_repartidor)
         REFERENCES repartidor(id) ON DELETE RESTRICT,
+    CONSTRAINT uq_entrega_pedido UNIQUE (id_pedido),
     INDEX idx_entrega_fecha (fecha)
 ) ENGINE = InnoDB;

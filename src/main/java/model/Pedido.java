@@ -11,14 +11,14 @@ public abstract class Pedido implements Despachable, Cancelable, Rastreable {
     private int idPedido;
     private String direccionEntrega;
     private double distanciaKm;
-    private EstadoPedido estado;
+    private volatile EstadoPedido estado;
 
     private ArrayList<String> historial = new ArrayList<>();
 
     public Pedido(int idPedido, String direccionEntrega, double distanciaKm) {
         this.idPedido = idPedido;
         this.direccionEntrega = direccionEntrega;
-        this.distanciaKm = distanciaKm;
+        setDistanciaKm(distanciaKm);
         this.estado = EstadoPedido.PENDIENTE;
     }
 
@@ -43,6 +43,10 @@ public abstract class Pedido implements Despachable, Cancelable, Rastreable {
     }
 
     public void setDistanciaKm(double distanciaKm) {
+        if (!Double.isFinite(distanciaKm) || distanciaKm < 0 || distanciaKm > 9999999.99
+                || java.math.BigDecimal.valueOf(distanciaKm).stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Distancia entre 0 y 9999999.99 km, con hasta dos decimales.");
+        }
         this.distanciaKm = distanciaKm;
     }
 

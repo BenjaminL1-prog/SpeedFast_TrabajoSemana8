@@ -15,7 +15,10 @@ Programador de Duoc UC y evolucionado como portafolio de desarrollo de software.
 - Modelado de pedidos de comida, encomienda y express mediante herencia e
   interfaces. Cada tipo implementa su propio cálculo estimado de entrega.
 - Simulación concurrente de reparto con `Runnable`, `ExecutorService`
-  y una cola de pedidos sincronizada en memoria.
+  y una cola de pedidos sincronizada en memoria, cargada desde MySQL al iniciar cada lote.
+- Registro de distancia (km, hasta dos decimales) y cálculo estimado según el tipo de pedido.
+- Registro transaccional de entregas: el pedido solo se marca como entregado si
+  también se registra la entrega. Una restricción única impide duplicados.
 - Configuración externa de la conexión a MySQL, sin credenciales incrustadas.
 
 ## Arquitectura
@@ -40,8 +43,17 @@ pom.xml              # Dependencias y compilación reproducible
 Relaciones de datos:
 
 - Un repartidor puede estar asociado a varias entregas.
-- Cada entrega referencia un pedido y un repartidor mediante claves foráneas.
-- Los pedidos mantienen un tipo y un estado: pendiente, en reparto o entregado.
+- Cada entrega referencia un pedido y un repartidor mediante claves foráneas;
+  un pedido puede tener como máximo una entrega.
+- El estado persistido se gestiona junto con la entrega. Los pedidos nuevos
+  comienzan pendientes; solo se editan o eliminan mientras estén pendientes.
+  Registrar una entrega manual o simulada los marca como entregados. Corregir
+  una entrega permite editar repartidor, fecha y hora; eliminarla devuelve su
+  pedido a pendiente. Para reasignar el pedido asociado, primero se elimina la
+  entrega anterior.
+- `EN_REPARTO` se usa en memoria durante la simulación, no como bloqueo duradero
+  en MySQL. Los registros con ese estado provenientes de versiones anteriores
+  pueden completarse manualmente.
 
 ## Ejecutar localmente
 
@@ -80,6 +92,13 @@ SOURCE database/demo.sql;
 El esquema es no destructivo: no contiene `DROP` ni elimina datos. Si ya
 existe una base con ese nombre, revisa su estructura y respáldala antes de
 usar los scripts; no son migraciones de una instalación anterior.
+
+**Actualización desde una versión anterior:** la versión actual requiere
+`pedido.distancia_km` y una restricción única en `entrega.id_pedido`.
+No se aplica una migración automática. Para probar, usa una instancia MySQL
+nueva y aislada. Si necesitas conservar datos anteriores, respáldalos y
+revisa las entregas duplicadas y los estados inconsistentes antes de diseñar
+y ejecutar una migración; no borres la base antigua.
 
 ### 2. Crear un usuario de aplicación
 
@@ -147,9 +166,11 @@ Las pruebas de JUnit no requieren una base de datos ni una interfaz gráfica:
 cubren el cálculo polimórfico de tiempos, estados iniciales, retiro concurrente
 de pedidos y validación de configuración de conexión.
 
-La prueba de integración `PersistenciaIT` verifica el ciclo CRUD de las
-tres entidades mediante JDBC y el esquema MySQL publicado. GitHub Actions la
-ejecuta con una base aislada y credenciales aleatorias de un solo uso.
+La clase de integración `PersistenciaIT` verifica el ciclo CRUD de las
+tres entidades, la persistencia de distancia, el rollback ante una clave
+foránea inválida, la detección de pedidos modificados durante una simulación,
+la confirmación concurrente sin duplicados y el flujo de un repartidor.
+GitHub Actions la ejecuta con una base aislada y credenciales aleatorias de un solo uso.
 Para ejecutarla localmente, configura una instancia de **pruebas aislada** y
 sus variables de entorno, y ejecuta:
 
@@ -163,15 +184,20 @@ elimina exclusivamente los registros que crea.
 
 ## Límites y próximos pasos
 
-- La simulación de entregas usa un retardo de demostración; todavía no emplea
-  el cálculo de tiempos en tiempo real.
-- La distancia solo pertenece al modelo en esta versión: falta persistirla y
-  capturarla en los formularios.
-- La sincronización de la cola se limita a una instancia de la aplicación.
-  Pendiente un flujo transaccional para una entrega y su cambio de estado,
-  y la sincronización de cambios desde los formularios.
-- Pendiente validar el flujo de interfaz gráfica y ampliar las pruebas de
-  reglas de negocio y transacciones.
+- La simulación usa un retardo fijo de dos segundos por pedido. El cálculo de
+  minutos estimados es informativo.
+- Cada lote trabaja con una instantánea de pedidos pendientes; los pedidos
+  nuevos o modificados se retoman al comenzar otro lote. Un fallo de
+  confirmación no se reintenta indefinidamente. Los datos se consultan
+  nuevamente en MySQL en el siguiente lote.
+- El estado `EN_REPARTO` no se persiste durante el retardo; la transacción y la
+  clave única protegen la confirmación final incluso si se ejecutan varias
+  instancias, pero no constituyen una asignación distribuida de repartidores.
+- Las ventanas de gestión todavía realizan consultas JDBC sincrónicas y requieren
+  una revisión visual en un equipo con interfaz gráfica.
+- Los métodos originales de historial de las interfaces del modelo son
+  demostrativos, no un registro persistente. No hay autenticación ni
+  geolocalización, y las distancias se ingresan manualmente.
 
 ## Autor
 

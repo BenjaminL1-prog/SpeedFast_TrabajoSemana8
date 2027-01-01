@@ -137,15 +137,17 @@ public class VentanaPrincipal extends JFrame {
 
         if (respuesta == JOptionPane.YES_OPTION) {
 
-            controlador.iniciarEntregas();
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Los repartidores fueron asignados.\n"
-                            + "Las entregas han comenzado.",
-                    "Entregas iniciadas",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+            ControladorPedidos.ResultadoInicio resultado = controlador.iniciarEntregas();
+            String mensaje = switch (resultado) {
+                case INICIADO -> "Las entregas han comenzado. Actualice la lista para ver los resultados.";
+                case EN_CURSO -> "Ya hay una simulación de reparto en curso.";
+                case SIN_PEDIDOS -> "No hay pedidos pendientes.";
+                case SIN_REPARTIDORES -> "Registre un repartidor antes de iniciar.";
+                case ERROR_CONSULTA -> "No se pudieron consultar los datos en MySQL.";
+            };
+            JOptionPane.showMessageDialog(this, mensaje, "Repartos",
+                    resultado == ControladorPedidos.ResultadoInicio.ERROR_CONSULTA
+                            ? JOptionPane.ERROR_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
         }
     }
 }

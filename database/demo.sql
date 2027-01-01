@@ -11,15 +11,15 @@ SELECT 'Repartidor Demo B' WHERE NOT EXISTS (
     SELECT 1 FROM repartidor WHERE nombre = 'Repartidor Demo B'
 );
 
-INSERT INTO pedido (direccion, tipo, estado)
-SELECT 'Dirección ficticia A', 'COMIDA', 'PENDIENTE' WHERE NOT EXISTS (
+INSERT INTO pedido (direccion, tipo, distancia_km, estado)
+SELECT 'Dirección ficticia A', 'COMIDA', 3.50, 'PENDIENTE' WHERE NOT EXISTS (
     SELECT 1 FROM pedido WHERE direccion = 'Dirección ficticia A' AND tipo = 'COMIDA'
 );
-INSERT INTO pedido (direccion, tipo, estado)
-SELECT 'Dirección ficticia B', 'ENCOMIENDA', 'PENDIENTE' WHERE NOT EXISTS (
+INSERT INTO pedido (direccion, tipo, distancia_km, estado)
+SELECT 'Dirección ficticia B', 'ENCOMIENDA', 12.00, 'PENDIENTE' WHERE NOT EXISTS (
     SELECT 1 FROM pedido WHERE direccion = 'Dirección ficticia B' AND tipo = 'ENCOMIENDA'
 );
-INSERT INTO pedido (direccion, tipo, estado)
-SELECT 'Dirección ficticia C', 'EXPRESS', 'PENDIENTE' WHERE NOT EXISTS (
+INSERT INTO pedido (direccion, tipo, distancia_km, estado)
+SELECT 'Dirección ficticia C', 'EXPRESS', 6.20, 'PENDIENTE' WHERE NOT EXISTS (
     SELECT 1 FROM pedido WHERE direccion = 'Dirección ficticia C' AND tipo = 'EXPRESS'
 );

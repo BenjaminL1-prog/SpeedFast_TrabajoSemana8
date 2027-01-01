@@ -1,345 +1,119 @@
 package dao;
 
+import model.EstadoPedido;
 import model.Pedido;
 import model.PedidoComida;
 import model.PedidoEncomienda;
 import model.PedidoExpress;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class PedidoDAO {
 
     public boolean create(Pedido pedido) {
-
-        String sql =
-                "INSERT INTO pedido (direccion, tipo, estado) " +
-                        "VALUES (?, ?, ?)";
-
         String tipo = obtenerTipo(pedido);
+        if (tipo == null || pedido.getEstado() != EstadoPedido.PENDIENTE) return false;
 
-        if (tipo == null) {
-            return false;
-        }
-
-        try (
-                Connection conexion = ConexionDB.conectar();
-                PreparedStatement sentencia =
-                        conexion.prepareStatement(
-                                sql,
-                                java.sql.Statement.RETURN_GENERATED_KEYS
-                        )
-        ) {
-
-            sentencia.setString(
-                    1,
-                    pedido.getDireccionEntrega()
-            );
-
-            sentencia.setString(
-                    2,
-                    tipo
-            );
-
-            sentencia.setString(
-                    3,
-                    pedido.getEstado().name()
-            );
-
-            int filasAfectadas =
-                    sentencia.executeUpdate();
-
-            if (filasAfectadas == 0) {
-                return false;
+        String sql = "INSERT INTO pedido (direccion, tipo, distancia_km) VALUES (?, ?, ?)";
+        try (Connection conexion = ConexionDB.conectar();
+             PreparedStatement sentencia = conexion.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            sentencia.setString(1, pedido.getDireccionEntrega());
+            sentencia.setString(2, tipo);
+            sentencia.setDouble(3, pedido.getDistanciaKm());
+            if (sentencia.executeUpdate() != 1) return false;
+            try (ResultSet claves = sentencia.getGeneratedKeys()) {
+                if (!claves.next()) return false;
+                pedido.setIdPedido(claves.getInt(1));
+                return true;
             }
-
-            try (ResultSet clavesGeneradas =
-                         sentencia.getGeneratedKeys()) {
-
-                if (clavesGeneradas.next()) {
-
-                    int idGenerado =
-                            clavesGeneradas.getInt(1);
-
-                    pedido.setIdPedido(idGenerado);
-                }
-            }
-
-            return true;
-
         } catch (SQLException e) {
-
-            System.out.println(
-                    "Error al registrar el pedido en MySQL."
-            );
-
-            e.printStackTrace();
-
+            System.err.println("No se pudo registrar el pedido: " + e.getSQLState());
             return false;
         }
     }
 
     public boolean guardar(Pedido pedido) {
-
         return create(pedido);
     }
 
     public List<Pedido> readAll() {
-
-        List<Pedido> pedidos =
-                new ArrayList<>();
-
-        String sql =
-                "SELECT id, direccion, tipo, estado " +
-                        "FROM pedido";
-
-        try (
-                Connection conexion = ConexionDB.conectar();
-                PreparedStatement sentencia =
-                        conexion.prepareStatement(sql);
-                ResultSet resultado =
-                        sentencia.executeQuery()
-        ) {
-
-            while (resultado.next()) {
-
-                Pedido pedido =
-                        crearPedidoDesdeResultado(resultado);
-
-                if (pedido != null) {
-                    pedidos.add(pedido);
-                }
-            }
-
+        try {
+            return consultar("SELECT id, direccion, tipo, distancia_km, estado FROM pedido ORDER BY id");
         } catch (SQLException e) {
-
-            System.out.println(
-                    "Error al listar los pedidos desde MySQL."
-            );
-
-            e.printStackTrace();
+            System.err.println("No se pudieron listar los pedidos: " + e.getSQLState());
+            return List.of();
         }
+    }
 
+    /** Una consulta fallida no equivale a que no haya pedidos pendientes. */
+    public List<Pedido> listarPendientes() throws SQLException {
+        return consultar("SELECT id, direccion, tipo, distancia_km, estado FROM pedido "
+                + "WHERE estado = 'PENDIENTE' ORDER BY id");
+    }
+
+    private List<Pedido> consultar(String sql) throws SQLException {
+        List<Pedido> pedidos = new ArrayList<>();
+        try (Connection conexion = ConexionDB.conectar();
+             PreparedStatement sentencia = conexion.prepareStatement(sql);
+             ResultSet resultado = sentencia.executeQuery()) {
+            while (resultado.next()) {
+                int id = resultado.getInt("id");
+                String direccion = resultado.getString("direccion");
+                double distancia = resultado.getDouble("distancia_km");
+                Pedido pedido = switch (resultado.getString("tipo")) {
+                    case "COMIDA" -> new PedidoComida(id, direccion, distancia);
+                    case "ENCOMIENDA" -> new PedidoEncomienda(id, direccion, distancia);
+                    case "EXPRESS" -> new PedidoExpress(id, direccion, distancia);
+                    default -> throw new SQLException("Tipo de pedido desconocido.");
+                };
+                pedido.setEstado(resultado.getString("estado"));
+                pedidos.add(pedido);
+            }
+        }
         return pedidos;
     }
 
     public List<Pedido> listarTodos() {
-
         return readAll();
     }
 
+    /** El estado cambia a través de las operaciones transaccionales de entrega. */
     public boolean update(Pedido pedido) {
-
-        String sql =
-                "UPDATE pedido " +
-                        "SET direccion = ?, tipo = ?, estado = ? " +
-                        "WHERE id = ?";
-
-        String tipo =
-                obtenerTipo(pedido);
-
-        if (tipo == null) {
-            return false;
-        }
-
-        try (
-                Connection conexion = ConexionDB.conectar();
-                PreparedStatement sentencia =
-                        conexion.prepareStatement(sql)
-        ) {
-
-            sentencia.setString(
-                    1,
-                    pedido.getDireccionEntrega()
-            );
-
-            sentencia.setString(
-                    2,
-                    tipo
-            );
-
-            sentencia.setString(
-                    3,
-                    pedido.getEstado().name()
-            );
-
-            sentencia.setInt(
-                    4,
-                    pedido.getIdPedido()
-            );
-
-            int filasAfectadas =
-                    sentencia.executeUpdate();
-
-            return filasAfectadas > 0;
-
+        String tipo = obtenerTipo(pedido);
+        if (tipo == null) return false;
+        String sql = "UPDATE pedido SET direccion = ?, tipo = ?, distancia_km = ? "
+                + "WHERE id = ? AND estado = 'PENDIENTE'";
+        try (Connection conexion = ConexionDB.conectar();
+             PreparedStatement sentencia = conexion.prepareStatement(sql)) {
+            sentencia.setString(1, pedido.getDireccionEntrega());
+            sentencia.setString(2, tipo);
+            sentencia.setDouble(3, pedido.getDistanciaKm());
+            sentencia.setInt(4, pedido.getIdPedido());
+            return sentencia.executeUpdate() == 1;
         } catch (SQLException e) {
-
-            System.out.println(
-                    "Error al actualizar el pedido en MySQL."
-            );
-
-            e.printStackTrace();
-
+            System.err.println("No se pudo actualizar el pedido: " + e.getSQLState());
             return false;
         }
     }
 
     public boolean delete(int id) {
-
-        String sql =
-                "DELETE FROM pedido " +
-                        "WHERE id = ?";
-
-        try (
-                Connection conexion = ConexionDB.conectar();
-                PreparedStatement sentencia =
-                        conexion.prepareStatement(sql)
-        ) {
-
-            sentencia.setInt(
-                    1,
-                    id
-            );
-
-            int filasAfectadas =
-                    sentencia.executeUpdate();
-
-            return filasAfectadas > 0;
-
+        String sql = "DELETE FROM pedido WHERE id = ? AND estado = 'PENDIENTE'";
+        try (Connection conexion = ConexionDB.conectar();
+             PreparedStatement sentencia = conexion.prepareStatement(sql)) {
+            sentencia.setInt(1, id);
+            return sentencia.executeUpdate() == 1;
         } catch (SQLException e) {
-
-            System.out.println(
-                    "Error al eliminar el pedido de MySQL."
-            );
-
-            e.printStackTrace();
-
-            return false;
-        }
-    }
-
-    public boolean actualizarEstado(
-            int idPedido,
-            String estado
-    ) {
-
-        String sql =
-                "UPDATE pedido " +
-                        "SET estado = ? " +
-                        "WHERE id = ?";
-
-        try (
-                Connection conexion = ConexionDB.conectar();
-                PreparedStatement sentencia =
-                        conexion.prepareStatement(sql)
-        ) {
-
-            sentencia.setString(
-                    1,
-                    estado
-            );
-
-            sentencia.setInt(
-                    2,
-                    idPedido
-            );
-
-            int filasAfectadas =
-                    sentencia.executeUpdate();
-
-            return filasAfectadas > 0;
-
-        } catch (SQLException e) {
-
-            System.out.println(
-                    "Error al actualizar el estado del pedido en MySQL."
-            );
-
-            e.printStackTrace();
-
+            System.err.println("No se pudo eliminar el pedido: " + e.getSQLState());
             return false;
         }
     }
 
     private String obtenerTipo(Pedido pedido) {
-
-        if (pedido instanceof PedidoComida) {
-            return "COMIDA";
-
-        } else if (pedido instanceof PedidoEncomienda) {
-            return "ENCOMIENDA";
-
-        } else if (pedido instanceof PedidoExpress) {
-            return "EXPRESS";
-        }
-
+        if (pedido instanceof PedidoComida) return "COMIDA";
+        if (pedido instanceof PedidoEncomienda) return "ENCOMIENDA";
+        if (pedido instanceof PedidoExpress) return "EXPRESS";
         return null;
-    }
-
-    private Pedido crearPedidoDesdeResultado(
-            ResultSet resultado
-    ) throws SQLException {
-
-        int id =
-                resultado.getInt("id");
-
-        String direccion =
-                resultado.getString("direccion");
-
-        String tipo =
-                resultado.getString("tipo");
-
-        String estado =
-                resultado.getString("estado");
-
-        Pedido pedido;
-
-        switch (tipo.toUpperCase()) {
-
-            case "COMIDA":
-
-                pedido =
-                        new PedidoComida(
-                                id,
-                                direccion,
-                                0.0
-                        );
-
-                break;
-
-            case "ENCOMIENDA":
-
-                pedido =
-                        new PedidoEncomienda(
-                                id,
-                                direccion,
-                                0.0
-                        );
-
-                break;
-
-            case "EXPRESS":
-
-                pedido =
-                        new PedidoExpress(
-                                id,
-                                direccion,
-                                0.0
-                        );
-
-                break;
-
-            default:
-                return null;
-        }
-
-        pedido.setEstado(estado);
-
-        return pedido;
     }
 }

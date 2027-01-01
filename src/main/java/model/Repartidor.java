@@ -1,7 +1,6 @@
 package model;
 
 import dao.EntregaDAO;
-import dao.PedidoDAO;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -58,144 +57,29 @@ public class Repartidor implements Runnable {
 
     @Override
     public void run() {
-
-        while (true) {
-
-            Pedido pedido =
-                    zonaDeCarga.retirarPedido();
-
-            if (pedido == null) {
-                break;
-            }
-
-            System.out.println(
-                    "[Repartidor: " + nombre + "] "
-                            + "retiró Pedido #"
-                            + String.format(
-                            "%03d",
-                            pedido.getIdPedido()
-                    )
-                            + " - Estado: "
-                            + pedido.getEstado()
-            );
-
+        EntregaDAO entregaDAO = new EntregaDAO();
+        while (!Thread.currentThread().isInterrupted()) {
+            Pedido pedido = zonaDeCarga.retirarPedido();
+            if (pedido == null) return;
             try {
-
-                int tiempoEntrega = 2000;
-
-                System.out.println(
-                        "[Repartidor: " + nombre + "] "
-                                + "Entregando Pedido #"
-                                + String.format(
-                                "%03d",
-                                pedido.getIdPedido()
-                        )
-                                + "..."
-                );
-
-                Thread.sleep(tiempoEntrega);
-
-                pedido.setEstado(
-                        EstadoPedido.ENTREGADO
-                );
-
-                System.out.println(
-                        "[Repartidor: " + nombre + "] "
-                                + "Pedido #"
-                                + String.format(
-                                "%03d",
-                                pedido.getIdPedido()
-                        )
-                                + " entregado. Estado: "
-                                + pedido.getEstado()
-                );
-
-                PedidoDAO pedidoDAO =
-                        new PedidoDAO();
-
-                boolean estadoActualizado =
-                        pedidoDAO.actualizarEstado(
-                                pedido.getIdPedido(),
-                                pedido.getEstado().name()
-                        );
-
-                if (estadoActualizado) {
-
-                    System.out.println(
-                            "[MySQL] Estado del Pedido #"
-                                    + String.format(
-                                    "%03d",
-                                    pedido.getIdPedido()
-                            )
-                                    + " actualizado a ENTREGADO."
-                    );
-
+                // Retardo de demostración: el tiempo estimado es informativo.
+                Thread.sleep(2000);
+                java.time.LocalDateTime ahora = java.time.LocalDateTime.now();
+                Entrega entrega = new Entrega(pedido.getIdPedido(), id,
+                        ahora.toLocalDate(), ahora.toLocalTime());
+                if (entregaDAO.confirmarSimulacion(entrega, pedido)) {
+                    pedido.setEstado(EstadoPedido.ENTREGADO);
+                    System.out.println("Entrega confirmada del pedido #" + pedido.getIdPedido());
                 } else {
-
-                    System.out.println(
-                            "[MySQL] No se pudo actualizar "
-                                    + "el estado del Pedido #"
-                                    + String.format(
-                                    "%03d",
-                                    pedido.getIdPedido()
-                            )
-                    );
+                    // No reintentar indefinidamente. El siguiente lote consulta MySQL otra vez.
+                    pedido.setEstado(EstadoPedido.PENDIENTE);
+                    System.err.println("No se confirmó el pedido #" + pedido.getIdPedido());
                 }
-
-                Entrega entrega =
-                        new Entrega(
-                                pedido.getIdPedido(),
-                                id,
-                                LocalDate.now(),
-                                LocalTime.now()
-                        );
-
-                EntregaDAO entregaDAO =
-                        new EntregaDAO();
-
-                boolean guardada =
-                        entregaDAO.guardar(entrega);
-
-                if (guardada) {
-
-                    System.out.println(
-                            "[MySQL] Entrega del Pedido #"
-                                    + String.format(
-                                    "%03d",
-                                    pedido.getIdPedido()
-                            )
-                                    + " registrada correctamente."
-                    );
-
-                } else {
-
-                    System.out.println(
-                            "[MySQL] No se pudo registrar "
-                                    + "la entrega del Pedido #"
-                                    + String.format(
-                                    "%03d",
-                                    pedido.getIdPedido()
-                            )
-                    );
-                }
-
             } catch (InterruptedException e) {
-
-                System.out.println(
-                        "[Repartidor: " + nombre + "] "
-                                + "Entrega interrumpida."
-                );
-
+                pedido.setEstado(EstadoPedido.PENDIENTE);
                 Thread.currentThread().interrupt();
-
-                break;
+                return;
             }
         }
-
-        System.out.println(
-                "[Repartidor: " + nombre
-                        + "] No quedan pedidos disponibles. "
-                        + "Finalizó su jornada."
-        );
     }
 }

@@ -9,196 +9,63 @@ import model.PedidoExpress;
 import model.Repartidor;
 import model.ZonaDeCarga;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 public class ControladorPedidos {
 
-    private ArrayList<Pedido> pedidos;
-    private ZonaDeCarga zonaDeCarga;
-    private PedidoDAO pedidoDAO;
-    private RepartidorDAO repartidorDAO;
+    private final PedidoDAO pedidoDAO = new PedidoDAO();
+    private final RepartidorDAO repartidorDAO = new RepartidorDAO();
+    private ExecutorService executor;
 
-    public ControladorPedidos() {
-
-        pedidos = new ArrayList<>();
-        zonaDeCarga = new ZonaDeCarga();
-        pedidoDAO = new PedidoDAO();
-        repartidorDAO = new RepartidorDAO();
-
-        cargarPedidosDesdeDB();
+    public enum ResultadoInicio {
+        INICIADO, EN_CURSO, SIN_PEDIDOS, SIN_REPARTIDORES, ERROR_CONSULTA
     }
 
-    private void cargarPedidosDesdeDB() {
-
-        List<Pedido> pedidosBD =
-                pedidoDAO.listarTodos();
-
-        for (Pedido pedido : pedidosBD) {
-
-            pedidos.add(pedido);
-
-            if (pedido.getEstado()
-                    == model.EstadoPedido.PENDIENTE) {
-
-                zonaDeCarga.agregarPedido(pedido);
-            }
-        }
-    }
-
-    public boolean agregarPedido(
-            String direccion,
-            String tipo
-    ) {
-
-        Pedido nuevoPedido;
-
-        switch (tipo.toLowerCase()) {
-
-            case "comida":
-
-                nuevoPedido = new PedidoComida(
-                        0,
-                        direccion,
-                        0.0
-                );
-
-                break;
-
-            case "encomienda":
-
-                nuevoPedido = new PedidoEncomienda(
-                        0,
-                        direccion,
-                        0.0
-                );
-
-                break;
-
-            case "express":
-
-                nuevoPedido = new PedidoExpress(
-                        0,
-                        direccion,
-                        0.0
-                );
-
-                break;
-
-            default:
-                return false;
-        }
-
-        boolean guardado =
-                pedidoDAO.guardar(nuevoPedido);
-
-        if (!guardado) {
-            return false;
-        }
-
-        pedidos.add(nuevoPedido);
-        zonaDeCarga.agregarPedido(nuevoPedido);
-
-        return true;
-    }
-
-    public ArrayList<Pedido> getPedidos() {
-
-        return pedidos;
+    public boolean agregarPedido(String direccion, String tipo, double distanciaKm) {
+        if (direccion == null || direccion.isBlank() || tipo == null) return false;
+        Pedido nuevoPedido = switch (tipo.toUpperCase(Locale.ROOT)) {
+            case "COMIDA" -> new PedidoComida(0, direccion, distanciaKm);
+            case "ENCOMIENDA" -> new PedidoEncomienda(0, direccion, distanciaKm);
+            case "EXPRESS" -> new PedidoExpress(0, direccion, distanciaKm);
+            default -> null;
+        };
+        return nuevoPedido != null && pedidoDAO.guardar(nuevoPedido);
     }
 
     public ArrayList<Pedido> listarPedidosDesdeDB() {
-
-        return new ArrayList<>(
-                pedidoDAO.listarTodos()
-        );
+        return new ArrayList<>(pedidoDAO.listarTodos());
     }
 
-    public ZonaDeCarga getZonaDeCarga() {
-
-        return zonaDeCarga;
-    }
-
-    public Pedido buscarPedidoPorId(
-            int idPedido
-    ) {
-
-        for (Pedido pedido : pedidos) {
-
-            if (pedido.getIdPedido()
-                    == idPedido) {
-
-                return pedido;
-            }
+    /** Cada lote obtiene datos frescos; no se permite lanzar otro lote en paralelo. */
+    public synchronized ResultadoInicio iniciarEntregas() {
+        if (executor != null && !executor.isTerminated()) {
+            return ResultadoInicio.EN_CURSO;
         }
-
-        return null;
-    }
-
-    public void iniciarEntregas() {
-
-        List<Repartidor> repartidores =
-                repartidorDAO.listarTodos();
-
-        if (repartidores.isEmpty()) {
-
-            System.out.println(
-                    "No hay repartidores registrados "
-                            + "en MySQL."
-            );
-
-            return;
+        List<Pedido> pendientes;
+        List<Repartidor> repartidores;
+        try {
+            pendientes = pedidoDAO.listarPendientes();
+            repartidores = repartidorDAO.listarDisponibles();
+        } catch (SQLException e) {
+            System.err.println("No se pudieron consultar los datos del reparto: " + e.getSQLState());
+            return ResultadoInicio.ERROR_CONSULTA;
         }
+        if (pendientes.isEmpty()) return ResultadoInicio.SIN_PEDIDOS;
+        if (repartidores.isEmpty()) return ResultadoInicio.SIN_REPARTIDORES;
 
-        ExecutorService executor =
-                Executors.newFixedThreadPool(
-                        repartidores.size()
-                );
-
-        for (Repartidor repartidor :
-                repartidores) {
-
-            repartidor.setZonaDeCarga(
-                    zonaDeCarga
-            );
-
+        ZonaDeCarga zona = new ZonaDeCarga();
+        pendientes.forEach(zona::agregarPedido);
+        executor = Executors.newFixedThreadPool(Math.min(repartidores.size(), pendientes.size()));
+        for (Repartidor repartidor : repartidores) {
+            repartidor.setZonaDeCarga(zona);
             executor.submit(repartidor);
         }
-
         executor.shutdown();
-
-        new Thread(() -> {
-
-            try {
-
-                if (!executor.awaitTermination(
-                        30,
-                        TimeUnit.SECONDS
-                )) {
-
-                    System.out.println(
-                            "El proceso de entregas "
-                                    + "tardó demasiado."
-                    );
-
-                    executor.shutdownNow();
-                }
-
-            } catch (InterruptedException e) {
-
-                System.out.println(
-                        "El proceso de entregas "
-                                + "fue interrumpido."
-                );
-
-                executor.shutdownNow();
-
-                Thread.currentThread().interrupt();
-            }
-
-        }).start();
+        return ResultadoInicio.INICIADO;
     }
 }

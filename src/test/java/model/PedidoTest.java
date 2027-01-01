@@ -2,7 +2,7 @@ package model;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 class PedidoTest {
 
@@ -27,5 +27,15 @@ class PedidoTest {
     @Test
     void nuevoPedidoComienzaPendiente() {
         assertEquals(EstadoPedido.PENDIENTE, new PedidoComida(1, "Demo", 1).getEstado());
+    }
+
+    @Test
+    void rechazaDistanciasInvalidas() {
+        for (double invalida : new double[]{-1, Double.NaN, Double.POSITIVE_INFINITY, 1.001, 10000000}) {
+            assertThrows(IllegalArgumentException.class, () -> new PedidoComida(0, "Demo", invalida));
+        }
+        Pedido pedido = new PedidoComida(0, "Demo", 1.25);
+        assertThrows(IllegalArgumentException.class, () -> pedido.setDistanciaKm(-2));
+        assertEquals(1.25, pedido.getDistanciaKm());
     }
 }
