@@ -1,7 +1,7 @@
 package view;
 
 import dao.PedidoDAO;
-import model.EstadoPedido;
+
 import model.Pedido;
 import model.PedidoComida;
 import model.PedidoEncomienda;
@@ -16,7 +16,8 @@ public class VentanaGestionPedidos extends JFrame {
 
     private JTextField txtDireccion;
     private JComboBox<String> comboTipo;
-    private JComboBox<String> comboEstado;
+    private JTextField txtDistancia;
+    private JLabel estadoActual;
 
     private JTable tablaPedidos;
     private DefaultTableModel modeloTabla;
@@ -52,7 +53,7 @@ public class VentanaGestionPedidos extends JFrame {
 
         JPanel panelFormulario =
                 new JPanel(
-                        new GridLayout(4, 2, 5, 5)
+                        new GridLayout(5, 2, 5, 5)
                 );
 
         JLabel lblDireccion =
@@ -76,14 +77,8 @@ public class VentanaGestionPedidos extends JFrame {
         JLabel lblEstado =
                 new JLabel("Estado:");
 
-        comboEstado =
-                new JComboBox<>(
-                        new String[]{
-                                "PENDIENTE",
-                                "EN_REPARTO",
-                                "ENTREGADO"
-                        }
-                );
+        estadoActual = new JLabel("PENDIENTE");
+        txtDistancia = new JTextField();
 
         JButton btnRegistrar =
                 new JButton("Registrar");
@@ -104,7 +99,9 @@ public class VentanaGestionPedidos extends JFrame {
         panelFormulario.add(comboTipo);
 
         panelFormulario.add(lblEstado);
-        panelFormulario.add(comboEstado);
+        panelFormulario.add(estadoActual);
+        panelFormulario.add(new JLabel("Distancia (km):"));
+        panelFormulario.add(txtDistancia);
 
         panelFormulario.add(btnRegistrar);
         panelFormulario.add(btnEditar);
@@ -115,6 +112,7 @@ public class VentanaGestionPedidos extends JFrame {
                                 "ID",
                                 "Dirección",
                                 "Tipo",
+                                "Distancia (km)",
                                 "Estado"
                         },
                         0
@@ -218,11 +216,6 @@ public class VentanaGestionPedidos extends JFrame {
                         .getSelectedItem()
                         .toString();
 
-        String estado =
-                comboEstado
-                        .getSelectedItem()
-                        .toString();
-
         Pedido pedido =
                 crearPedido(
                         0,
@@ -234,15 +227,13 @@ public class VentanaGestionPedidos extends JFrame {
 
             JOptionPane.showMessageDialog(
                     this,
-                    "Tipo de pedido no válido.",
+                    "Tipo o distancia no válidos. Ingrese hasta dos decimales.",
                     "Error",
                     JOptionPane.ERROR_MESSAGE
             );
 
             return;
         }
-
-        pedido.setEstado(estado);
 
         boolean registrado =
                 pedidoDAO.create(pedido);
@@ -316,11 +307,6 @@ public class VentanaGestionPedidos extends JFrame {
                         .getSelectedItem()
                         .toString();
 
-        String estado =
-                comboEstado
-                        .getSelectedItem()
-                        .toString();
-
         Pedido pedido =
                 crearPedido(
                         id,
@@ -329,10 +315,9 @@ public class VentanaGestionPedidos extends JFrame {
                 );
 
         if (pedido == null) {
+            JOptionPane.showMessageDialog(this, "Ingrese una distancia no negativa, con hasta dos decimales.");
             return;
         }
-
-        pedido.setEstado(estado);
 
         boolean actualizado =
                 pedidoDAO.update(pedido);
@@ -351,7 +336,7 @@ public class VentanaGestionPedidos extends JFrame {
 
             JOptionPane.showMessageDialog(
                     this,
-                    "No se pudo actualizar el pedido.",
+                    "No se pudo actualizar el pedido. Solo se pueden editar pedidos pendientes.",
                     "Error",
                     JOptionPane.ERROR_MESSAGE
             );
@@ -417,7 +402,7 @@ public class VentanaGestionPedidos extends JFrame {
             JOptionPane.showMessageDialog(
                     this,
                     "No se pudo eliminar el pedido.\n"
-                            + "Es posible que tenga una entrega asociada.",
+                            + "Solo se pueden eliminar pedidos pendientes sin entrega asociada.",
                     "Error",
                     JOptionPane.ERROR_MESSAGE
             );
@@ -438,6 +423,7 @@ public class VentanaGestionPedidos extends JFrame {
                             pedido.getIdPedido(),
                             pedido.getDireccionEntrega(),
                             obtenerTipo(pedido),
+                            pedido.getDistanciaKm(),
                             pedido.getEstado().name()
                     }
             );
@@ -466,51 +452,21 @@ public class VentanaGestionPedidos extends JFrame {
                         .toString()
         );
 
-        comboEstado.setSelectedItem(
-                modeloTabla
-                        .getValueAt(
-                                fila,
-                                3
-                        )
-                        .toString()
-        );
+        txtDistancia.setText(modeloTabla.getValueAt(fila, 3).toString());
+        estadoActual.setText(modeloTabla.getValueAt(fila, 4).toString());
     }
 
-    private Pedido crearPedido(
-            int id,
-            String direccion,
-            String tipo
-    ) {
-
-        switch (tipo) {
-
-            case "COMIDA":
-
-                return new PedidoComida(
-                        id,
-                        direccion,
-                        0.0
-                );
-
-            case "ENCOMIENDA":
-
-                return new PedidoEncomienda(
-                        id,
-                        direccion,
-                        0.0
-                );
-
-            case "EXPRESS":
-
-                return new PedidoExpress(
-                        id,
-                        direccion,
-                        0.0
-                );
-
-            default:
-
-                return null;
+    private Pedido crearPedido(int id, String direccion, String tipo) {
+        try {
+            double distancia = Double.parseDouble(txtDistancia.getText().trim().replace(',', '.'));
+            return switch (tipo) {
+                case "COMIDA" -> new PedidoComida(id, direccion, distancia);
+                case "ENCOMIENDA" -> new PedidoEncomienda(id, direccion, distancia);
+                case "EXPRESS" -> new PedidoExpress(id, direccion, distancia);
+                default -> null;
+            };
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -539,7 +495,8 @@ public class VentanaGestionPedidos extends JFrame {
 
         comboTipo.setSelectedIndex(0);
 
-        comboEstado.setSelectedIndex(0);
+        estadoActual.setText("PENDIENTE");
+        txtDistancia.setText("");
 
         tablaPedidos.clearSelection();
     }

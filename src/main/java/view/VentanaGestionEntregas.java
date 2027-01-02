@@ -33,10 +33,10 @@ public class VentanaGestionEntregas extends JFrame {
     private List<Repartidor> repartidores;
 
     private DateTimeFormatter formatoFecha =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd");
+            DateTimeFormatter.ISO_LOCAL_DATE;
 
     private DateTimeFormatter formatoHora =
-            DateTimeFormatter.ofPattern("HH:mm:ss");
+            DateTimeFormatter.ISO_LOCAL_TIME;
 
     public VentanaGestionEntregas() {
 
@@ -188,9 +188,11 @@ public class VentanaGestionEntregas extends JFrame {
                 eliminarEntrega()
         );
 
-        btnLimpiar.addActionListener(e ->
-                limpiarFormulario()
-        );
+        btnLimpiar.addActionListener(e -> {
+            cargarDatosCombos();
+            limpiarFormulario();
+            cargarEntregas();
+        });
 
         tablaEntregas
                 .getSelectionModel()
@@ -336,7 +338,7 @@ public class VentanaGestionEntregas extends JFrame {
 
                 JOptionPane.showMessageDialog(
                         this,
-                        "No se pudo registrar la entrega.",
+                        "No se pudo registrar la entrega. Compruebe que el pedido no esté entregado.",
                         "Error",
                         JOptionPane.ERROR_MESSAGE
                 );
@@ -445,7 +447,7 @@ public class VentanaGestionEntregas extends JFrame {
 
                 JOptionPane.showMessageDialog(
                         this,
-                        "No se pudo actualizar la entrega.",
+                        "No se pudo actualizar la entrega. No se permite cambiar el pedido asociado.",
                         "Error",
                         JOptionPane.ERROR_MESSAGE
                 );
@@ -496,7 +498,7 @@ public class VentanaGestionEntregas extends JFrame {
                 JOptionPane.showConfirmDialog(
                         this,
                         "¿Está seguro de eliminar "
-                                + "la entrega #" + id + "?",
+                                + "la entrega #" + id + "? El pedido volverá a estar pendiente.",
                         "Confirmar eliminación",
                         JOptionPane.YES_NO_OPTION
                 );
@@ -548,7 +550,7 @@ public class VentanaGestionEntregas extends JFrame {
                     new Object[]{
                             entrega.getId(),
                             entrega.getIdPedido(),
-                            nombreRepartidor,
+                            entrega.getIdRepartidor() + " - " + nombreRepartidor,
                             entrega.getFecha(),
                             entrega.getHora()
                     }
@@ -570,15 +572,7 @@ public class VentanaGestionEntregas extends JFrame {
                                 .toString()
                 );
 
-        int idRepartidor =
-                obtenerIdRepartidorPorNombre(
-                        modeloTabla
-                                .getValueAt(
-                                        fila,
-                                        2
-                                )
-                                .toString()
-                );
+        int idRepartidor = Integer.parseInt(modeloTabla.getValueAt(fila, 2).toString().split(" - ", 2)[0]);
 
         comboPedido.setSelectedItem(
                 obtenerTextoPedido(
@@ -651,23 +645,6 @@ public class VentanaGestionEntregas extends JFrame {
         }
 
         return "ID " + id;
-    }
-
-    private int obtenerIdRepartidorPorNombre(
-            String nombre
-    ) {
-
-        for (Repartidor repartidor :
-                repartidores) {
-
-            if (repartidor.getNombre()
-                    .equals(nombre)) {
-
-                return repartidor.getId();
-            }
-        }
-
-        return -1;
     }
 
     private String obtenerTextoPedido(

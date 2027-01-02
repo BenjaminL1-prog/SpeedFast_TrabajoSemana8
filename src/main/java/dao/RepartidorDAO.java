@@ -65,54 +65,28 @@ public class RepartidorDAO {
     }
 
     public List<Repartidor> readAll() {
-
-        List<Repartidor> repartidores =
-                new ArrayList<>();
-
-        String sql =
-                "SELECT id, nombre " +
-                        "FROM repartidor";
-
-        try (
-                Connection conexion = ConexionDB.conectar();
-                PreparedStatement sentencia =
-                        conexion.prepareStatement(sql);
-                ResultSet resultado =
-                        sentencia.executeQuery()
-        ) {
-
-            while (resultado.next()) {
-
-                int id =
-                        resultado.getInt("id");
-
-                String nombre =
-                        resultado.getString("nombre");
-
-                Repartidor repartidor =
-                        new Repartidor(
-                                id,
-                                nombre,
-                                new ZonaDeCarga()
-                        );
-
-                repartidores.add(repartidor);
-            }
-
+        try {
+            return listarDisponibles();
         } catch (SQLException e) {
-
-            System.out.println(
-                    "Error al listar los repartidores desde MySQL."
-            );
-
-            e.printStackTrace();
+            System.err.println("No se pudieron listar los repartidores: " + e.getSQLState());
+            return List.of();
         }
+    }
 
+    public List<Repartidor> listarDisponibles() throws SQLException {
+        List<Repartidor> repartidores = new ArrayList<>();
+        try (Connection conexion = ConexionDB.conectar();
+             PreparedStatement sentencia = conexion.prepareStatement("SELECT id, nombre FROM repartidor ORDER BY id");
+             ResultSet resultado = sentencia.executeQuery()) {
+            while (resultado.next()) {
+                repartidores.add(new Repartidor(resultado.getInt("id"), resultado.getString("nombre"),
+                        new ZonaDeCarga()));
+            }
+        }
         return repartidores;
     }
 
     public List<Repartidor> listarTodos() {
-
         return readAll();
     }
 

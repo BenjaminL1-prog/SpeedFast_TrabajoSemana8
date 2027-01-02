@@ -1,0 +1,84 @@
+name: Compilación y pruebas Java
+
+on:
+  push:
+    branches: [master, "portfolio/**"]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compilar y ejecutar pruebas
+        run: mvn --batch-mode --no-transfer-progress verify
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Crear MySQL aislado y ejecutar integración
+        shell: bash
+        run: |
+          set -euo pipefail
+          root_password="$(openssl rand -hex 24)"
+          app_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$root_password"
+          echo "::add-mask::$app_password"
+          docker run -d --name speedfast-ci-mysql \
+            -p 127.0.0.1:3307:3306 \
+            -e MYSQL_ROOT_PASSWORD="$root_password" \
+            -e MYSQL_DATABASE=speedfast_db mysql:8.4
+          trap 'docker rm -f speedfast-ci-mysql >/dev/null 2>&1 || true' EXIT
+          ready=false
+          for i in $(seq 1 60); do
+            if docker exec -e MYSQL_PWD="$root_password" speedfast-ci-mysql \
+                mysql --protocol=tcp -h127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            echo "MySQL no inició dentro del plazo."
+            exit 1
+          fi
+          docker exec -i -e MYSQL_PWD="$root_password" speedfast-ci-mysql \
+            mysql -uroot < database/schema.sql
+          docker exec -i -e MYSQL_PWD="$root_password" speedfast-ci-mysql \
+            mysql -uroot < database/demo.sql
+          docker exec -i -e MYSQL_PWD="$root_password" speedfast-ci-mysql \
+            mysql -uroot <<SQL
+          CREATE USER 'speedfast_ci'@'%' IDENTIFIED BY '$app_password';
+          GRANT SELECT, INSERT, UPDATE, DELETE ON speedfast_db.* TO 'speedfast_ci'@'%';
+          SQL
+          export SPEEDFAST_DB_URL="jdbc:mysql://127.0.0.1:3307/speedfast_db?sslMode=REQUIRED"
+          export SPEEDFAST_DB_USER=speedfast_ci
+          export SPEEDFAST_DB_PASSWORD="$app_password"
+          export SPEEDFAST_INTEGRATION_TEST=true
+          export SPEEDFAST_GUI_TEST=true
+          if ! command -v xvfb-run >/dev/null; then sudo apt-get update && sudo apt-get install -y xvfb xauth; fi
+          xvfb-run -a -s "-screen 0 1600x1000x24" mvn --batch-mode --no-transfer-progress -Pintegration verify
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: capturas-swing
+          path: target/gui-capturas/*.png
+          retention-days: 14
+          if-no-files-found: error

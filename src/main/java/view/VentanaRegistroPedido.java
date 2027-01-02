@@ -10,6 +10,7 @@ public class VentanaRegistroPedido extends JFrame {
     private ControladorPedidos controlador;
 
     private JTextField campoDireccion;
+    private JTextField campoDistancia;
     private JComboBox<String> comboTipo;
 
     public VentanaRegistroPedido(ControladorPedidos controlador) {
@@ -38,7 +39,7 @@ public class VentanaRegistroPedido extends JFrame {
         add(titulo, BorderLayout.NORTH);
 
         JPanel panelFormulario = new JPanel(
-                new GridLayout(2, 2, 10, 10)
+                new GridLayout(3, 2, 10, 10)
         );
 
         panelFormulario.setBorder(
@@ -63,6 +64,10 @@ public class VentanaRegistroPedido extends JFrame {
 
         panelFormulario.add(etiquetaTipo);
         panelFormulario.add(comboTipo);
+
+        campoDistancia = new JTextField();
+        panelFormulario.add(new JLabel("Distancia (km):"));
+        panelFormulario.add(campoDistancia);
 
         add(panelFormulario, BorderLayout.CENTER);
 
@@ -95,10 +100,15 @@ public class VentanaRegistroPedido extends JFrame {
             return;
         }
 
-        boolean agregado = controlador.agregarPedido(
-                direccion,
-                tipo
-        );
+        boolean agregado;
+        try {
+            double distancia = Double.parseDouble(campoDistancia.getText().trim().replace(',', '.'));
+            agregado = controlador.agregarPedido(direccion, tipo, distancia);
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, "Ingrese una distancia no negativa, con hasta dos decimales.",
+                    "Distancia inválida", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
 
         if (!agregado) {
             JOptionPane.showMessageDialog(
@@ -118,6 +128,7 @@ public class VentanaRegistroPedido extends JFrame {
         );
 
         campoDireccion.setText("");
+        campoDistancia.setText("");
         comboTipo.setSelectedIndex(0);
     }
 }
