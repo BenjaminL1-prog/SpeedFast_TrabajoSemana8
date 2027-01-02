@@ -1,6 +1,7 @@
 package view;
 
 import controller.ControladorPedidos;
+import dao.PedidoDAO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -22,6 +23,9 @@ class InterfazIT {
     @Timeout(60)
     void abreVentanasConDatosDeDemostracion() throws Exception {
         assertFalse(GraphicsEnvironment.isHeadless());
+        assertTrue(new PedidoDAO().readAll().stream().anyMatch(p ->
+                "Dirección ficticia A".equals(p.getDireccionEntrega())),
+                "Los datos demo deben conservar los acentos UTF-8");
         ControladorPedidos controlador = new ControladorPedidos();
         revisar("menu", () -> new VentanaPrincipal(controlador));
         revisar("registro", () -> new VentanaRegistroPedido(controlador));

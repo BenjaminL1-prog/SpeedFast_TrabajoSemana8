@@ -1,5 +1,6 @@
 -- Datos ficticios, opcionales, para una base de desarrollo.
 -- Ejecutar después de schema.sql. Repetir no duplica los registros de ejemplo.
+SET NAMES utf8mb4;
 USE speedfast_db;
 
 INSERT INTO repartidor (nombre)
