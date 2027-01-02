@@ -179,6 +179,7 @@ $env:SPEEDFAST_INTEGRATION_TEST = "true"
 mvn -Pintegration verify
 ```
 
+CI también comprueba la apertura de ventanas con datos ficticios y Xvfb (pantalla virtual).
 No la ejecutes contra datos reales. La prueba crea registros identificados y
 elimina exclusivamente los registros que crea.
 
@@ -193,8 +194,9 @@ elimina exclusivamente los registros que crea.
 - El estado `EN_REPARTO` no se persiste durante el retardo; la transacción y la
   clave única protegen la confirmación final incluso si se ejecutan varias
   instancias, pero no constituyen una asignación distribuida de repartidores.
-- Las ventanas de gestión todavía realizan consultas JDBC sincrónicas y requieren
-  una revisión visual en un equipo con interfaz gráfica.
+- Las ventanas de gestión todavía realizan consultas JDBC sincrónicas. La CI comprueba
+  que se abran las ventanas en una pantalla virtual y genera capturas; no sustituye
+  una prueba completa de interacción en un equipo real.
 - Los métodos originales de historial de las interfaces del modelo son
   demostrativos, no un registro persistente. No hay autenticación ni
   geolocalización, y las distancias se ingresan manualmente.
